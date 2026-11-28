@@ -24,8 +24,14 @@ var water: ColorRect
 var cut_card: Control
 var minimap: Minimap
 var live_tag: Label
+var goal_label: Label
+var goal_arrow: GoalArrow
+var controls_strip: Label
+var hint_label: Label
 var _banner_tw: Tween
+var _hint_tw: Tween
 var _caption_until := 0.0
+var _hints_shown: Dictionary = {}
 
 
 func _ready() -> void:
@@ -147,10 +153,74 @@ func _ready() -> void:
 	live_tag.position = Vector2(28, 22)
 	root.add_child(live_tag)
 
+	# always-on objective: what to do right now, and which way
+	goal_arrow = GoalArrow.new()
+	goal_arrow.position = Vector2(640 - 22, 82)
+	goal_arrow.size = Vector2(44, 44)
+	root.add_child(goal_arrow)
+	goal_label = UIKit.label("", 24, Color("#F3EBC8"), "display", 7)
+	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	goal_label.position = Vector2(290, 128)
+	goal_label.size = Vector2(700, 30)
+	root.add_child(goal_label)
+
+	controls_strip = UIKit.label("W/S drive   ·   A/D steer   ·   SPACE slam   ·   SHIFT item   ·   TAB map", 22, Color(1, 1, 1, 0.9), "body", 7)
+	controls_strip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_strip.position = Vector2(140, 588)
+	controls_strip.size = Vector2(1000, 30)
+	root.add_child(controls_strip)
+
+	# one-time explanations, the first time each thing happens in a match
+	hint_label = UIKit.label("", 24, Color.WHITE, "body", 8)
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_label.position = Vector2(240, 272)
+	hint_label.size = Vector2(800, 70)
+	hint_label.modulate.a = 0.0
+	root.add_child(hint_label)
+
 	Events.caption.connect(_on_caption)
 	Events.banner.connect(show_banner)
 	Events.feed.connect(_on_feed)
+	Events.act_changed.connect(_on_act_hint)
+	Events.rig_warn.connect(func(_rig: String, _slot: int) -> void:
+		hint_once("rig", "Rigbot is changing the maze. Orange walls are about to move."))
+	Events.fell.connect(func(c: Node) -> void:
+		if c == cat:
+			hint_once("fell", "You fell through a trapdoor. Drive onto a trampoline to bounce back up."))
+	Events.item_got.connect(func(c: Node, _it: String) -> void:
+		if c == cat:
+			hint_once("item", "You got an item. Press SHIFT to use it."))
+	Events.caught.connect(func(c: Node, _by: Node, _served: Node) -> void:
+		if c == cat:
+			hint_once("caught", "A Reject got you: back to the start, minus a tape. Ram them at full speed to flatten them."))
+	Events.fan_touched.connect(func(c: Node) -> void:
+		if c == cat:
+			hint_once("fan", "The Fan only moves when you're not looking at it. Keep it on screen."))
+	Events.overtime.connect(func() -> void:
+		hint_once("overtime", "Overtime: lights out for good. Most tapes at 3:00 wins."))
 	visible = false
+
+
+## Explain something the first time it happens in this match.
+func hint_once(key: String, text: String) -> void:
+	if _hints_shown.has(key) or Game.mode == Game.Mode.ATTRACT:
+		return
+	_hints_shown[key] = true
+	hint_label.text = text
+	if _hint_tw:
+		_hint_tw.kill()
+	_hint_tw = create_tween()
+	_hint_tw.tween_property(hint_label, "modulate:a", 1.0, 0.25)
+	_hint_tw.tween_interval(4.5)
+	_hint_tw.tween_property(hint_label, "modulate:a", 0.0, 0.5)
+
+
+func _on_act_hint(a: int) -> void:
+	if a == 2:
+		hint_once("act2", "A Reject is loose. Don't touch it. The red screen edge means one is close.")
+	elif a == 3:
+		hint_once("act3", "Someone has 3 tapes! The ON AIR door is open. Hit it at full speed (14 m/s).")
 
 
 func _make_cut_card() -> Control:
@@ -173,6 +243,8 @@ func _make_cut_card() -> Control:
 
 func bind(c: Cat) -> void:
 	cat = c
+	_hints_shown.clear()
+	hint_label.modulate.a = 0.0
 	minimap.cat = c
 	minimap.reset()
 	name_label.text = "%s  ·  %s" % ["YOU" if Game.is_human(c.slot) else "BOT", c.def.name]
@@ -263,6 +335,65 @@ func _process(delta: float) -> void:
 	danger.modulate.a = lerpf(danger.modulate.a, want, 1.0 - exp(-8.0 * delta))
 	water.color.a = lerpf(water.color.a, 0.18 if cat.under else 0.0, 1.0 - exp(-5.0 * delta))
 	cut_card.visible = Game.now() < cat.locked_until and Game.state != "RESULTS"
+	controls_strip.visible = Game.match_time < Tuning.HINT_CONTROLS_FOR and Game.mode != Game.Mode.ATTRACT
+	_update_goal()
+
+
+## "FIND TAPES 1/3" or "BREAK THE ON AIR DOOR", plus an arrow toward the nearest target.
+func _update_goal() -> void:
+	var target := Vector3.INF
+	var text := ""
+	if cat.under:
+		text = "FIND A TRAMPOLINE TO BOUNCE BACK UP"
+		var ff := get_tree().get_first_node_in_group("flooded_floor")
+		if ff and ff.has_method("nearest_trampoline"):
+			target = ff.nearest_trampoline(cat.global_position)
+	elif cat.tapes < Tuning.TAPES_NEEDED:
+		text = "FIND TAPES  %d / %d" % [cat.tapes, Tuning.TAPES_NEEDED]
+		var best := INF
+		if Game.pickups:
+			for t in Game.pickups.tapes:
+				if is_instance_valid(t) and t.available_for(cat):
+					var d: float = t.global_position.distance_to(cat.global_position)
+					if d < best:
+						best = d
+						target = t.global_position
+	elif Game.maze and Game.maze.door:
+		var door := Game.maze.door
+		text = "GO! SMASH THE ON AIR DOOR AT 14 m/s" if not door.broken else "THROUGH THE DOOR!"
+		target = door.world_point()
+	var cam := get_viewport().get_camera_3d()
+	if target == Vector3.INF or cam == null:
+		goal_arrow.visible = false
+		goal_label.text = text
+		return
+	var to := target - cat.global_position
+	to.y = 0.0
+	var dist := to.length()
+	goal_label.text = "%s   ·   %d m" % [text, int(dist)]
+	var local := cam.global_transform.basis.inverse() * to
+	goal_arrow.angle = atan2(local.x, -local.z)
+	goal_arrow.color = Color("#FFD23F") if cat.tapes >= Tuning.TAPES_NEEDED else Color("#F3EBC8")
+	goal_arrow.visible = dist > 1.5
+	goal_arrow.queue_redraw()
+
+
+class GoalArrow:
+	extends Control
+	var angle := 0.0
+	var color := Color.WHITE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var pts := PackedVector2Array([Vector2(0, -20), Vector2(15, 14), Vector2(0, 6), Vector2(-15, 14)])
+		var rot := PackedVector2Array()
+		for p in pts:
+			rot.append(c + p.rotated(angle))
+		var shadow := PackedVector2Array()
+		for p in rot:
+			shadow.append(p + Vector2(2, 3))
+		draw_colored_polygon(shadow, Color(0, 0, 0, 0.55))
+		draw_colored_polygon(rot, color)
 
 
 class TapeRow:

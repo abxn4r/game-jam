@@ -10,6 +10,7 @@ var target: Cat
 var flat_until := 0.0
 var rest_until := 0.0
 var _model: Node3D
+var _foot := 0.0        # how far the model is lifted so its lowest point sits on the floor
 var _stamp: Label3D
 var _eye: OmniLight3D
 var _steps: AudioStreamPlayer3D
@@ -46,7 +47,7 @@ func _puppet_step(delta: float) -> void:
 	if not is_flat() and _model.scale.y < 0.5:
 		_model.scale.y = Tuning.CAT_VISUAL_SCALE * 1.05
 	if moved > 0.01 and not is_flat():
-		_model.position.y = absf(sin(_t * 7.0)) * 0.12
+		_model.position.y = _foot + absf(sin(_t * 7.0)) * 0.12
 		_model.rotation.z = sin(_t * 7.0) * 0.09
 		_step_t -= delta
 		if _step_t <= 0.0:
@@ -68,14 +69,17 @@ func setup(m: Maze, cat_def: Dictionary, at: Vector3) -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.45
-	cap.height = 1.5
+	cap.radius = 0.62
+	cap.height = 2.0
 	cs.shape = cap
-	cs.position.y = 0.75
+	cs.position.y = 1.0
 	add_child(cs)
 	_model = (load(def.glb) as PackedScene).instantiate()
 	add_child(_model)
 	_model.scale = Vector3.ONE * Tuning.CAT_VISUAL_SCALE * 1.05
+	# the GLB origin is mid-body: lift the model so its paws stand on the floor
+	_foot = -CatVisual._lowest_point(_model) * Tuning.CAT_VISUAL_SCALE * 1.05
+	_model.position.y = _foot
 	MatUtil.set_shadows_off(_model)
 	var grey := MatUtil.flat(Tuning.REJECT_TINT, 0.95)
 	MatUtil.override_except_faces(_model, grey)
@@ -117,8 +121,10 @@ func flatten(by: Node) -> void:
 	if is_flat():
 		return
 	flat_until = Game.now() + Tuning.REJECT_FLAT_TIME
-	var t := _model.create_tween()
+	var t := _model.create_tween().set_parallel(true)
 	t.tween_property(_model, "scale:y", 0.12, 0.12).set_trans(Tween.TRANS_BACK)
+	# keep the pancake on the floor (the lift shrinks with the squash)
+	t.tween_property(_model, "position:y", _foot * 0.12 / (Tuning.CAT_VISUAL_SCALE * 1.05), 0.12)
 	if Net.is_client():
 		return
 	if by is Cat:
@@ -177,7 +183,7 @@ func _physics_process(delta: float) -> void:
 	if velocity.length() > 0.5:
 		rotation.y = lerp_angle(rotation.y, atan2(velocity.x, velocity.z), 1.0 - exp(-8.0 * delta))
 	# shuffle-walk: a hop and a sway, no skeleton needed
-	_model.position.y = absf(sin(_t * 7.0)) * 0.12
+	_model.position.y = _foot + absf(sin(_t * 7.0)) * 0.12
 	_model.rotation.z = sin(_t * 7.0) * 0.09
 	_step_t -= delta
 	if _step_t <= 0.0:

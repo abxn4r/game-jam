@@ -101,7 +101,7 @@ func _seen() -> bool:
 			var p := global_position + Vector3(0, hgt, 0)
 			if not cam.is_position_in_frustum(p):
 				continue
-			if cam.global_position.distance_to(p) > 34.0:
+			if cam.global_position.distance_to(p) > 46.0:
 				continue
 			_ray.from = cam.global_position
 			_ray.to = p

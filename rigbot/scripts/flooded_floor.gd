@@ -15,6 +15,7 @@ var _t := 0.0
 func build(m: Maze) -> void:
 	maze = m
 	name = "FloodedFloor"
+	add_to_group("flooded_floor")
 	var size := Tuning.GRID * Tuning.CELL
 	var tiles := MatUtil.pbr("tiles_pool", Color(0.85, 0.95, 1.0), 1.6, true)
 	var wall_tiles := MatUtil.pbr("tiles_white", Color(0.85, 0.92, 0.95), 1.2, true)

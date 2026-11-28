@@ -69,7 +69,7 @@ func begin(m: Maze, board: RigBoard, the_fan: Fan) -> void:
 	for c in Game.cats:
 		_reject_pool = _reject_pool.filter(func(d) -> bool: return d.id != c.def.id)
 	_reject_pool.shuffle()
-	_spawn_reject(Vector2i(Maze.MID, Maze.MID))
+	# Act 1 is calm: no Rejects until Act 2, so new players learn to drive first
 	maze.set_flicker(0.0)
 	rig_board.start(m)
 
@@ -155,7 +155,8 @@ func _start_act3(_leader: Cat) -> void:
 	maze.door.set_armed(true)
 	maze.set_flicker(0.9)
 	AudioDirector.say("on_air", 3)
-	_spawn_reject(_far_cell())
+	if rejects.size() < Tuning.MAX_REJECTS:
+		_spawn_reject(_far_cell())
 	for r in rejects:
 		r.speed = Tuning.REJECT_SPEED_ACT3
 
@@ -208,7 +209,7 @@ func _on_wall_hit(cat: Cat, _wall: Node, speed_in: float, point: Vector3) -> voi
 func _on_combo(cat: Cat, count: int) -> void:
 	var words := {3: "TRIPLE BOUNCE", 4: "QUAD BOUNCE", 5: "PINBALL WIZARD"}
 	var text: String = words.get(count, "x%d BOUNCE" % count)
-	Juice.popup(text, cat.global_position + Vector3.UP * 0.4, Color("#FFD23F"), 60)
+	Juice.popup(text, cat.global_position + Vector3.UP * 0.4, Color("#FFD23F"), 60, 1.2, "combo_%d" % cat.slot)
 	if count == 3:
 		AudioDirector.say("combo", 1, true)
 

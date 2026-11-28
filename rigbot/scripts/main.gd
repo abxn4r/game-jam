@@ -112,7 +112,7 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = FOG
-	env.fog_density = 0.042
+	env.fog_density = 0.034
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.95
@@ -505,7 +505,7 @@ func _on_connection_lost(reason: String) -> void:
 
 ## Now and then, during a rig, your screen cuts to the other contestant for a moment.
 func _maybe_cut_in(_rig: String, _slot: int) -> void:
-	if Game.state != "PLAYING" or _cutins >= 2 or randf() > 0.4 or Game.autotest:
+	if not Tuning.CUT_INS or Game.state != "PLAYING" or _cutins >= 2 or randf() > 0.4 or Game.autotest:
 		return
 	var me: Cat = Game.local_cat()
 	if me == null or Game.cats.size() < 2:

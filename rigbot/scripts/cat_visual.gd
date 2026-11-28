@@ -19,6 +19,49 @@ var _lean := 0.0
 var _yaw_vis := 0.0
 var _t := 0.0
 var _ghost := false
+var _foot_offset := 0.0
+var _face_only := false
+var _face_foot := 0.0     # lift for face-only mode: the face card's own bottom on the floor
+
+
+## Your own cat: hide the body and show just the meme face, enlarged, so it doesn't block
+## the view ahead. Opponents, bots and Rejects keep their full bodies.
+func set_face_only(on: bool) -> void:
+	if on == _face_only:
+		return
+	_face_only = on
+	var face_low := INF
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var is_face := String(m.name).contains("face_")
+		m.visible = is_face or not on
+		if is_face:
+			var xf: Transform3D = model.global_transform.affine_inverse() * (m as Node3D).global_transform
+			var box := (m as MeshInstance3D).mesh.get_aabb()
+			for i in 8:
+				face_low = minf(face_low, (xf * box.get_endpoint(i)).y)
+	var s := Tuning.CAT_VISUAL_SCALE * (Tuning.OWN_FACE_SCALE if on else 1.0)
+	model.scale = Vector3.ONE * s
+	if on and face_low != INF:
+		_face_foot = -face_low * s
+	model.position.y = -Tuning.CAT_RADIUS + (_face_foot if on else _foot_offset)
+
+
+## Lowest y of every mesh in `root`, in root's own (unscaled) space.
+static func _lowest_point(root: Node3D) -> float:
+	var lowest := INF
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node3D = item[0]
+		var xf: Transform3D = item[1]
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+			var box := (n as MeshInstance3D).mesh.get_aabb()
+			for i in 8:
+				lowest = minf(lowest, (xf * box.get_endpoint(i)).y)
+		for c in n.get_children():
+			if c is Node3D:
+				stack.append([c, xf * (c as Node3D).transform])
+	return 0.0 if lowest == INF else lowest
 
 
 func setup(owner_cat: Cat) -> void:
@@ -26,7 +69,11 @@ func setup(owner_cat: Cat) -> void:
 	model = (load(cat.def.glb) as PackedScene).instantiate()
 	add_child(model)
 	model.scale = Vector3.ONE * Tuning.CAT_VISUAL_SCALE
-	model.position.y = -Tuning.CAT_RADIUS
+	# The cat GLBs have their origin in the middle of the body (~0.6 m above the paws), so
+	# measure the model and put its lowest point on the bottom of the physics sphere.
+	# (Placing the origin there sank half of every body into the floor.)
+	_foot_offset = -_lowest_point(model) * Tuning.CAT_VISUAL_SCALE
+	model.position.y = -Tuning.CAT_RADIUS + _foot_offset
 	MatUtil.fix_faces(model)
 	MatUtil.set_shadows_off(model)
 	_yaw_vis = cat.yaw
@@ -144,6 +191,9 @@ func _process(delta: float) -> void:
 	var sz := 1.0 - _sq * a.z + _sq * 0.5 * (1.0 - a.z)
 	var breathe := 1.0 + 0.025 * sin(_t * 3.1 + cat.slot)
 	scale = Vector3(sx, sy * breathe, sz) * _size_vis
+	# squash/stretch scales around the sphere's centre; shift up or down so the paws stay
+	# on the floor instead of sinking into it when the cat stretches
+	position.y = Tuning.CAT_RADIUS * (sy * breathe * _size_vis - cat.size_scale)
 	# face the heading, lean into the turn
 	var prev := _yaw_vis
 	_yaw_vis = lerp_angle(_yaw_vis, cat.yaw, 1.0 - exp(-14.0 * delta))
@@ -151,6 +201,7 @@ func _process(delta: float) -> void:
 	_lean = lerpf(_lean, clampf(-turn_rate * spd * 0.012, -0.35, 0.35), 1.0 - exp(-8.0 * delta))
 	var fwd_speed := cat.forward().dot(v)
 	global_rotation = Vector3(clampf(fwd_speed * 0.012, -0.2, 0.2), _yaw_vis, _lean)
+	set_face_only(cat.slot == Game.local_slot and Game.is_human(cat.slot) and Game.mode != Game.Mode.ATTRACT)
 	if cat.is_invulnerable() and not cat.out_of_play:
 		model.visible = int(_t * 14.0) % 2 == 0
 	else:

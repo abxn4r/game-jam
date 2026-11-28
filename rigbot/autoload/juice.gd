@@ -107,11 +107,29 @@ func dust(point: Vector3, amount: int = 6, color: Color = Color(0.85, 0.78, 0.6,
 	_burst(_dust_mesh, point, Vector3.UP, amount, Vector2(0.4, 1.4), 0.9, color, -0.6, 80.0)
 
 
-## Floating text that pops up and fades.
-func popup(text: String, point: Vector3, color: Color = Color.WHITE, size: int = 64, rise: float = 1.2) -> void:
+var _popups: Array[Label3D] = []
+var _keyed_popups: Dictionary = {}   # key -> Label3D
+
+
+## Floating text that pops up and fades. Popups with the same `key` replace each other
+## (e.g. a cat's bounce combo counting up); others that spawn close together stack upward.
+func popup(text: String, point: Vector3, color: Color = Color.WHITE, size: int = 64, rise: float = 1.2, key: String = "") -> void:
 	if world == null:
 		return
+	if key != "" and is_instance_valid(_keyed_popups.get(key)):
+		var old: Label3D = _keyed_popups[key]
+		_popups.erase(old)
+		old.queue_free()
+	_popups = _popups.filter(func(p) -> bool: return is_instance_valid(p) and not p.is_queued_for_deletion())
+	var lift := 0.0
+	for p in _popups:
+		var d := Vector2(p.global_position.x - point.x, p.global_position.z - point.z).length()
+		if d < 2.0:
+			lift += 0.7
 	var l := Label3D.new()
+	_popups.append(l)
+	if key != "":
+		_keyed_popups[key] = l
 	l.text = text
 	l.font = UIKit.font("display")
 	l.font_size = size
@@ -124,7 +142,7 @@ func popup(text: String, point: Vector3, color: Color = Color.WHITE, size: int =
 	l.render_priority = 10
 	l.outline_render_priority = 9
 	world.add_child(l)
-	l.global_position = point + Vector3(0, 1.0, 0)
+	l.global_position = point + Vector3(0, 1.0 + minf(lift, 2.1), 0)
 	l.scale = Vector3.ONE * 0.4
 	var tw := l.create_tween()
 	tw.set_parallel(true)

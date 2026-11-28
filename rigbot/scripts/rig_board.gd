@@ -3,7 +3,9 @@ extends Node
 # Rigbot's control desk. Every so often he pulls a lever and the set changes around the leader.
 # Everything is telegraphed: orange walls and a siren first, then it happens in front of you.
 
-const POOL := ["REROUTE", "REROUTE", "REROUTE", "TURNTABLE", "TURNTABLE", "TRAPDOORS", "LIGHTS OUT", "WET FLOOR", "SIZE SWAP", "SWAP"]
+# Phase 1 polish: only rigs a new player can read at a glance. TURNTABLE, SIZE SWAP and SWAP
+# still work (add them back here) but they were the most confusing in playtests.
+const POOL := ["REROUTE", "REROUTE", "REROUTE", "TRAPDOORS", "LIGHTS OUT", "WET FLOOR"]
 
 var maze: Maze
 var running := false
