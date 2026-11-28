@@ -9,6 +9,8 @@ const KEYS := {
 	"down": [KEY_S, KEY_DOWN],
 	"slam": [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER],
 	"item": [KEY_SHIFT, KEY_E],
+	"jump": [KEY_SPACE],          # Real World mode
+	"sprint": [KEY_SHIFT],        # Real World mode
 	"map": [KEY_TAB],
 	"pause": [KEY_ESCAPE],
 	"debug": [KEY_F3],

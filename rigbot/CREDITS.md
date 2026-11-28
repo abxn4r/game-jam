@@ -21,3 +21,8 @@
 
 ## Meme references
 The cat faces are cut-outs of well-known internet cat memes, used as parody. If any owner objects, we'll swap them for drawn versions.
+
+## Real World mode (branch realworld)
+- Hero character: Traveller by Polyfork (https://polyfork.dev/asset/traveller-92f20c), CC BY 4.0. Recoloured via vertex colours in Godot.
+- Textures (CC0, ambientCG): Grass004, Ground037, Rock030
+
